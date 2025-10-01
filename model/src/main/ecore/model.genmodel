@@ -10,24 +10,14 @@
   <testsDirectory xsi:nil="true"/>
   <genPackages prefix="Model" basePackage="tools.vitruv.methodologisttemplate.model"
       disposableProviderFactory="true" ecorePackage="model.ecore#/">
-    <genClasses ecoreClass="model.ecore#//Component">
-      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//Component/name"/>
-      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference model.ecore#//Component/supportedProtocols"/>
+    <genClasses ecoreClass="model.ecore#//BrakeSystem">
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//BrakeSystem/brakeDiscs"/>
     </genClasses>
-    <genClasses ecoreClass="model.ecore#//Link">
-      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference model.ecore#//Link/components"/>
-      <genFeatures notify="false" createChild="false" propertySortChoices="true" ecoreFeature="ecore:EReference model.ecore#//Link/protocol"/>
+    <genClasses ecoreClass="model.ecore#//BrakeDiscSource">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/diameter"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/material"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/coolingVanes"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/thickness"/>
     </genClasses>
-    <genClasses ecoreClass="model.ecore#//Protocol">
-      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//Protocol/name"/>
-    </genClasses>
-    <genClasses ecoreClass="model.ecore#//Device"/>
-    <genClasses ecoreClass="model.ecore#//Server"/>
-    <genClasses ecoreClass="model.ecore#//System">
-      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//System/links"/>
-      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//System/components"/>
-      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//System/protocols"/>
-    </genClasses>
-    <genClasses ecoreClass="model.ecore#//Router"/>
   </genPackages>
 </genmodel:GenModel>

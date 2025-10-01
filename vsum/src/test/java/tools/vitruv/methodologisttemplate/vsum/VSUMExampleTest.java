@@ -23,12 +23,12 @@ import tools.vitruv.framework.views.ViewTypeFactory;
 import tools.vitruv.framework.vsum.VirtualModel;
 import tools.vitruv.framework.vsum.VirtualModelBuilder;
 import tools.vitruv.framework.vsum.internal.InternalVirtualModel;
+import tools.vitruv.methodologisttemplate.model.model.BrakeSystem;
 import tools.vitruv.methodologisttemplate.model.model.ModelFactory;
-import tools.vitruv.methodologisttemplate.model.model.System;
-import tools.vitruv.methodologisttemplate.model.model2.Root;
+import tools.vitruv.methodologisttemplate.model.model2.BrakeRoot;
 
 /**
- * This class provides an example how to define and use a VSUM.
+ * This class provides example tests demonstrating VSUM usage with the brake disc model.
  */
 public class VSUMExampleTest {
 
@@ -47,159 +47,197 @@ public class VSUMExampleTest {
   @Test
   void reloadFilledVirtualModel(@TempDir Path tempDir) {
     InternalVirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
+    addBrakeSystem(vsum, tempDir);
     vsum.dispose();
     vsum = createDefaultVirtualModel(tempDir);
     // Assert that the reloaded virtual model contains the changes we made before disposing it
-    Assertions.assertEquals(1, getDefaultView(vsum, List.of(System.class)).getRootObjects().size());
-    Assertions.assertEquals(1, getDefaultView(vsum, List.of(Root.class)).getRootObjects().size());
+    Assertions.assertEquals(1, getDefaultView(vsum, List.of(BrakeSystem.class)).getRootObjects().size());
+    Assertions.assertEquals(1, getDefaultView(vsum, List.of(BrakeRoot.class)).getRootObjects().size());
   }
 
   @Test
-  void systemInsertionAndPropagationTest(@TempDir Path tempDir) {
+  void brakeSystemInsertionAndPropagationTest(@TempDir Path tempDir) {
     VirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
-    // assert that the directly added System is present
-    Assertions.assertEquals(1, getDefaultView(vsum, List.of(System.class)).getRootObjects().size());
-    // as well as the Root that should be created by the Reactions, see
-    // templateReactions.reactions#14
-    Assertions.assertEquals(1, getDefaultView(vsum, List.of(Root.class)).getRootObjects().size());
+    addBrakeSystem(vsum, tempDir);
+    // assert that the directly added BrakeSystem is present
+    Assertions.assertEquals(1, getDefaultView(vsum, List.of(BrakeSystem.class)).getRootObjects().size());
+    // as well as the BrakeRoot that should be created by the Reactions
+    Assertions.assertEquals(1, getDefaultView(vsum, List.of(BrakeRoot.class)).getRootObjects().size());
   }
 
   @Test
-  void insertComponent(@TempDir Path tempDir) {
-    InternalVirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
-    addComponent(vsum);
-    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(System.class, Root.class)), (View v) -> {
-      // assert that a component has been inserted, a entity has been created and that
-      // both have the same name
-      // Note: to make the test result easier to understand, these different effects
-      // should be tested one by one
-      return v.getRootObjects(System.class).iterator().next()
-          .getComponents().get(0).getName()
-          .equals(v.getRootObjects(Root.class).iterator().next()
-              .getEntities().get(0).getName());
+  void insertBrakeDiscWithThicknessAboveThreshold(@TempDir Path tempDir) {
+    VirtualModel vsum = createDefaultVirtualModel(tempDir);
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 300.0, "cast iron", 12, 65.0); // thickness > 60mm
+
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeSystem.class, BrakeRoot.class)), (View v) -> {
+      // Verify brake disc was added to source
+      var brakeSystem = v.getRootObjects(BrakeSystem.class).iterator().next();
+      if (brakeSystem.getBrakeDiscs().size() != 1) return false;
+
+      var sourceDisc = brakeSystem.getBrakeDiscs().get(0);
+      if (sourceDisc.getDiameter() != 300.0) return false;
+      if (!sourceDisc.getMaterial().equals("cast iron")) return false;
+      if (sourceDisc.getThickness() != 65.0) return false;
+
+      // Verify target disc was created with correct calculations
+      var brakeRoot = v.getRootObjects(BrakeRoot.class).iterator().next();
+      if (brakeRoot.getBrakeDiscs().size() != 1) return false;
+
+      var targetDisc = brakeRoot.getBrakeDiscs().get(0);
+      // Check additionalStiffness is true because thickness > 60mm
+      return targetDisc.isAdditionalStiffness();
     }));
   }
 
   @Test
-  void insertRouter(@TempDir Path tempDir) {
-    InternalVirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
-    addRouter(vsum);
-    modifyView(getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait(), (CommittableView v) -> {
-      // add a router to the system
-      v.getRootObjects(System.class).iterator().next().getComponents().add(ModelFactory.eINSTANCE.createRouter());
-    });
-    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(System.class, Root.class)), (View v) -> {
-      // assert that the router has been added and that the corresponding entity has
-      // been created
-      return v.getRootObjects(System.class).iterator().next()
-          .getComponents().get(0).getName()
-          .equals(v.getRootObjects(Root.class).iterator().next()
-              .getEntities().get(0).getName());
+  void insertBrakeDiscWithThicknessBelowThreshold(@TempDir Path tempDir) {
+    VirtualModel vsum = createDefaultVirtualModel(tempDir);
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 280.0, "carbon ceramic", 8, 12.0); // thickness < 60mm
+
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeRoot.class)), (View v) -> {
+      var brakeRoot = v.getRootObjects(BrakeRoot.class).iterator().next();
+      if (brakeRoot.getBrakeDiscs().size() != 1) return false;
+
+      var targetDisc = brakeRoot.getBrakeDiscs().get(0);
+      // Check additionalStiffness is false because thickness < 60mm
+      return !targetDisc.isAdditionalStiffness();
     }));
   }
 
   @Test
-  void renameComponent(@TempDir Path tempDir) {
-    final String newName = "newName";
+  void verifyGeometricCalculations(@TempDir Path tempDir) {
     VirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
-    addComponent(vsum);
-    modifyView(getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait(), (CommittableView v) -> {
-      // change the name of the component
-      v.getRootObjects(System.class).iterator().next().getComponents().get(0).setName(newName);
-    });
-    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(System.class, Root.class)), (View v) -> {
-      // assert that the renaming worked on the component as well as the corresponding
-      // entity
-      return v.getRootObjects(System.class).iterator().next()
-          .getComponents().get(0).getName().equals(newName)
-          && v.getRootObjects(Root.class).iterator().next()
-              .getEntities().get(0).getName().equals(newName);
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 300.0, "steel", 10, 20.0);
+
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeRoot.class)), (View v) -> {
+      var brakeRoot = v.getRootObjects(BrakeRoot.class).iterator().next();
+      var targetDisc = brakeRoot.getBrakeDiscs().get(0);
+
+      // Verify properties were copied
+      if (targetDisc.getDiameter() != 300.0) return false;
+      if (!targetDisc.getMaterial().equals("steel")) return false;
+      if (targetDisc.getCoolingVanes() != 10) return false;
+      if (targetDisc.getThickness() != 20.0) return false;
+
+      // Verify geometric calculations
+      // Surface area = π * (diameter/2)² = π * 150² ≈ 70685.83
+      double expectedSurfaceArea = Math.PI * 150.0 * 150.0;
+      if (Math.abs(targetDisc.getSurfaceArea() - expectedSurfaceArea) > 0.01) return false;
+
+      // Volume = surfaceArea * thickness
+      double expectedVolume = expectedSurfaceArea * 20.0;
+      if (Math.abs(targetDisc.getVolume() - expectedVolume) > 0.01) return false;
+
+      // Weight should be calculated based on steel density (7800 kg/m³)
+      return targetDisc.getEstimatedWeight() > 0;
     }));
   }
 
   @Test
-  void deleteComponent(@TempDir Path tempDir) {
+  void changeDiameterRecalculatesGeometry(@TempDir Path tempDir) {
     VirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
-    addComponent(vsum);
-    modifyView(getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait(), (CommittableView v) -> {
-      v.getRootObjects(System.class).iterator().next().getComponents().remove(0);
-    });
-    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(System.class, Root.class)), (View v) -> {
-      // assert that the deletion of the component worked and that the corresponding
-      // entity also got deleted
-      return v.getRootObjects(System.class).iterator().next().getComponents().isEmpty()
-          && v.getRootObjects(Root.class).iterator().next().getEntities().isEmpty();
-    }));
-  }
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 300.0, "steel", 10, 20.0);
 
-  @Test
-  void testLink(@TempDir Path tempDir) {
-    VirtualModel vsum = createDefaultVirtualModel(tempDir);
-    addSystem(vsum, tempDir);
-
-    // add two components, protocol and add a link between them
-    modifyView(getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait(), (CommittableView v) -> {
-
-      var system = v.getRootObjects(System.class).iterator().next();
-
-      var component1 = ModelFactory.eINSTANCE.createComponent();
-      component1.setName("component1");
-      var component2 = ModelFactory.eINSTANCE.createComponent();
-      component2.setName("component2");
-      system.getComponents().addAll(List.of(component1, component2));
-
-      var protocol = ModelFactory.eINSTANCE.createProtocol();
-      protocol.setName("exampleProtocol");
-      system.getProtocols().add(protocol);
-
-      var link = ModelFactory.eINSTANCE.createLink();
-      system.getLinks().add(link);
-      link.setProtocol(protocol);
-      link.getComponents().addAll(List.of(component1, component2));
+    // Change diameter
+    modifyView(getDefaultView(vsum, List.of(BrakeSystem.class)).withChangeDerivingTrait(), (CommittableView v) -> {
+      v.getRootObjects(BrakeSystem.class).iterator().next().getBrakeDiscs().get(0).setDiameter(350.0);
     });
 
-    // assert that the link has been created and that it is connected to the two
-    // components
-    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(Root.class)), (View v) -> {
-      var root = v.getRootObjects(Root.class).iterator().next();
-      return root.getLinks().size() == 1
-          && root.getLinks().get(0).getEntities().size() == 2
-          && root.getLinks().get(0).getEntities().stream()
-              .allMatch(c -> c.getName().startsWith("component"));
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeRoot.class)), (View v) -> {
+      var targetDisc = v.getRootObjects(BrakeRoot.class).iterator().next().getBrakeDiscs().get(0);
+      // Diameter should be updated
+      if (targetDisc.getDiameter() != 350.0) return false;
+
+      // Surface area should be recalculated for new diameter
+      double expectedSurfaceArea = Math.PI * 175.0 * 175.0;
+      return Math.abs(targetDisc.getSurfaceArea() - expectedSurfaceArea) < 0.01;
     }));
   }
 
-  private void addSystem(VirtualModel vsum, Path projectPath) {
-    CommittableView view = getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait();
+  @Test
+  void changeThicknessRecalculatesStiffness(@TempDir Path tempDir) {
+    VirtualModel vsum = createDefaultVirtualModel(tempDir);
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 300.0, "steel", 10, 55.0); // Initially < 60mm
+
+    // Change thickness to above threshold
+    modifyView(getDefaultView(vsum, List.of(BrakeSystem.class)).withChangeDerivingTrait(), (CommittableView v) -> {
+      v.getRootObjects(BrakeSystem.class).iterator().next().getBrakeDiscs().get(0).setThickness(65.0);
+    });
+
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeRoot.class)), (View v) -> {
+      var targetDisc = v.getRootObjects(BrakeRoot.class).iterator().next().getBrakeDiscs().get(0);
+      // Thickness should be updated and additional stiffness should now be true
+      return targetDisc.getThickness() == 65.0 && targetDisc.isAdditionalStiffness();
+    }));
+  }
+
+  @Test
+  void changeMaterialRecalculatesWeight(@TempDir Path tempDir) {
+    VirtualModel vsum = createDefaultVirtualModel(tempDir);
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 300.0, "steel", 10, 20.0);
+
+    double initialWeight = getDefaultView(vsum, List.of(BrakeRoot.class))
+        .getRootObjects(BrakeRoot.class).iterator().next()
+        .getBrakeDiscs().get(0).getEstimatedWeight();
+
+    // Change material to carbon ceramic (lighter)
+    modifyView(getDefaultView(vsum, List.of(BrakeSystem.class)).withChangeDerivingTrait(), (CommittableView v) -> {
+      v.getRootObjects(BrakeSystem.class).iterator().next().getBrakeDiscs().get(0).setMaterial("carbon ceramic");
+    });
+
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeRoot.class)), (View v) -> {
+      var targetDisc = v.getRootObjects(BrakeRoot.class).iterator().next().getBrakeDiscs().get(0);
+      // Material should be updated
+      if (!targetDisc.getMaterial().equals("carbon ceramic")) return false;
+
+      // Weight should be lighter than steel (carbon ceramic density = 1600 vs steel = 7800)
+      return targetDisc.getEstimatedWeight() < initialWeight;
+    }));
+  }
+
+  @Test
+  void deleteBrakeDiscRemovesTarget(@TempDir Path tempDir) {
+    VirtualModel vsum = createDefaultVirtualModel(tempDir);
+    addBrakeSystem(vsum, tempDir);
+    addBrakeDisc(vsum, 300.0, "steel", 10, 20.0);
+
+    // Delete the brake disc
+    modifyView(getDefaultView(vsum, List.of(BrakeSystem.class)).withChangeDerivingTrait(), (CommittableView v) -> {
+      v.getRootObjects(BrakeSystem.class).iterator().next().getBrakeDiscs().remove(0);
+    });
+
+    Assertions.assertTrue(assertView(getDefaultView(vsum, List.of(BrakeSystem.class, BrakeRoot.class)), (View v) -> {
+      // Verify both source and target are empty
+      return v.getRootObjects(BrakeSystem.class).iterator().next().getBrakeDiscs().isEmpty()
+          && v.getRootObjects(BrakeRoot.class).iterator().next().getBrakeDiscs().isEmpty();
+    }));
+  }
+
+  private void addBrakeSystem(VirtualModel vsum, Path projectPath) {
+    CommittableView view = getDefaultView(vsum, List.of(BrakeSystem.class)).withChangeDerivingTrait();
     modifyView(view, (CommittableView v) -> {
       v.registerRoot(
-          ModelFactory.eINSTANCE.createSystem(),
-          URI.createFileURI(projectPath.toString() + "/example.model"));
-    });
-
-  }
-
-  private void addComponent(VirtualModel vsum) {
-    CommittableView view = getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait();
-    modifyView(view, (CommittableView v) -> {
-      var component = ModelFactory.eINSTANCE.createComponent();
-      component.setName("specialname");
-      v.getRootObjects(System.class).iterator().next().getComponents().add(component);
+          ModelFactory.eINSTANCE.createBrakeSystem(),
+          URI.createFileURI(projectPath.toString() + "/brake_source.model"));
     });
   }
 
-  private void addRouter(VirtualModel vsum) {
-    CommittableView view = getDefaultView(vsum, List.of(System.class)).withChangeDerivingTrait();
+  private void addBrakeDisc(VirtualModel vsum, double diameter, String material, int coolingVanes, double thickness) {
+    CommittableView view = getDefaultView(vsum, List.of(BrakeSystem.class)).withChangeDerivingTrait();
     modifyView(view, (CommittableView v) -> {
-      var component = ModelFactory.eINSTANCE.createRouter();
-      component.setName("specialRouterName");
-      v.getRootObjects(System.class).iterator().next().getComponents().add(component);
+      var brakeDisc = ModelFactory.eINSTANCE.createBrakeDiscSource();
+      brakeDisc.setDiameter(diameter);
+      brakeDisc.setMaterial(material);
+      brakeDisc.setCoolingVanes(coolingVanes);
+      brakeDisc.setThickness(thickness);
+      v.getRootObjects(BrakeSystem.class).iterator().next().getBrakeDiscs().add(brakeDisc);
     });
   }
 
@@ -213,8 +251,6 @@ public class VSUMExampleTest {
     return model;
   }
 
-  // See https://github.com/vitruv-tools/Vitruv/issues/717 for more information
-  // about the rootTypes
   private View getDefaultView(VirtualModel vsum, Collection<Class<?>> rootTypes) {
     var selector = vsum.createSelector(ViewTypeFactory.createIdentityMappingViewType("default"));
     selector.getSelectableElements().stream()
@@ -223,8 +259,6 @@ public class VSUMExampleTest {
     return selector.createView();
   }
 
-  // These functions are only for convience, as they make the code a bit better
-  // readable
   private void modifyView(CommittableView view, Consumer<CommittableView> modificationFunction) {
     modificationFunction.accept(view);
     view.commitChanges();
@@ -233,5 +267,4 @@ public class VSUMExampleTest {
   private boolean assertView(View view, Function<View, Boolean> viewAssertionFunction) {
     return viewAssertionFunction.apply(view);
   }
-
 }

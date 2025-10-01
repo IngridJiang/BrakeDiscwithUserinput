@@ -20,7 +20,7 @@ public class VSUMExample {
     VirtualModel vsum = createDefaultVirtualModel();
     CommittableView view = getDefaultView(vsum).withChangeDerivingTrait();
     modifyView(view, (CommittableView v) -> {
-      v.getRootObjects().add(ModelFactory.eINSTANCE.createSystem());
+      v.getRootObjects().add(ModelFactory.eINSTANCE.createBrakeSystem());
     });
   }
 
