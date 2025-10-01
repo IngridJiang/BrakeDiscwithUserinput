@@ -12,12 +12,24 @@
       disposableProviderFactory="true" ecorePackage="model.ecore#/">
     <genClasses ecoreClass="model.ecore#//BrakeSystem">
       <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//BrakeSystem/brakeDiscs"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//BrakeSystem/calipers"/>
     </genClasses>
     <genClasses ecoreClass="model.ecore#//BrakeDiscSource">
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/diameter"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/material"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/coolingVanes"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeDiscSource/thickness"/>
+    </genClasses>
+    <genClasses ecoreClass="model.ecore#//BrakePiston">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakePiston/diameter"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakePiston/strokeLength"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakePiston/material"/>
+    </genClasses>
+    <genClasses ecoreClass="model.ecore#//BrakeCaliper">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeCaliper/pistonCount"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeCaliper/clampOpeningWidth"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model.ecore#//BrakeCaliper/maxPressure"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model.ecore#//BrakeCaliper/pistons"/>
     </genClasses>
   </genPackages>
 </genmodel:GenModel>

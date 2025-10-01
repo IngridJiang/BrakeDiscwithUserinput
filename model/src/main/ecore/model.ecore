@@ -5,6 +5,8 @@
   <eClassifiers xsi:type="ecore:EClass" name="BrakeSystem">
     <eStructuralFeatures xsi:type="ecore:EReference" name="brakeDiscs" upperBound="-1"
         eType="#//BrakeDiscSource" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="calipers" upperBound="-1"
+        eType="#//BrakeCaliper" containment="true"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="BrakeDiscSource">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="diameter" lowerBound="1"
@@ -15,5 +17,23 @@
         eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="thickness" lowerBound="1"
         eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BrakePiston">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="diameter" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="strokeLength" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="material" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BrakeCaliper">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="pistonCount" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="clampOpeningWidth" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="maxPressure" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="pistons" upperBound="-1"
+        eType="#//BrakePiston" containment="true"/>
   </eClassifiers>
 </ecore:EPackage>

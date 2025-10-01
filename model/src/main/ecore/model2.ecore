@@ -5,6 +5,8 @@
   <eClassifiers xsi:type="ecore:EClass" name="BrakeRoot">
     <eStructuralFeatures xsi:type="ecore:EReference" name="brakeDiscs" upperBound="-1"
         eType="#//BrakeDiscTarget" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="calipers" upperBound="-1"
+        eType="#//BrakeCaliperTarget" containment="true"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="BrakeDiscTarget">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="diameter" lowerBound="1"
@@ -23,5 +25,31 @@
         eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="additionalStiffness" lowerBound="1"
         eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BrakePistonTarget">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="diameter" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="strokeLength" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="material" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="totalArea" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+  </eClassifiers>
+  <eClassifiers xsi:type="ecore:EClass" name="BrakeCaliperTarget">
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="pistonCount" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EInt"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="clampOpeningWidth" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="maxPressure" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EReference" name="pistons" upperBound="-1"
+        eType="#//BrakePistonTarget" containment="true"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="totalPistonArea" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EDouble"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="thicknessCompatible" lowerBound="1"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EBoolean"/>
+    <eStructuralFeatures xsi:type="ecore:EAttribute" name="incompatibilityReason"
+        eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
 </ecore:EPackage>

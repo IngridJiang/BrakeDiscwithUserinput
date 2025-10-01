@@ -9,6 +9,7 @@
       disposableProviderFactory="true" ecorePackage="model2.ecore#/">
     <genClasses ecoreClass="model2.ecore#//BrakeRoot">
       <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model2.ecore#//BrakeRoot/brakeDiscs"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model2.ecore#//BrakeRoot/calipers"/>
     </genClasses>
     <genClasses ecoreClass="model2.ecore#//BrakeDiscTarget">
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeDiscTarget/diameter"/>
@@ -19,6 +20,21 @@
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeDiscTarget/volume"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeDiscTarget/estimatedWeight"/>
       <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeDiscTarget/additionalStiffness"/>
+    </genClasses>
+    <genClasses ecoreClass="model2.ecore#//BrakePistonTarget">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakePistonTarget/diameter"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakePistonTarget/strokeLength"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakePistonTarget/material"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakePistonTarget/totalArea"/>
+    </genClasses>
+    <genClasses ecoreClass="model2.ecore#//BrakeCaliperTarget">
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeCaliperTarget/pistonCount"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeCaliperTarget/clampOpeningWidth"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeCaliperTarget/maxPressure"/>
+      <genFeatures property="None" children="true" createChild="true" ecoreFeature="ecore:EReference model2.ecore#//BrakeCaliperTarget/pistons"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeCaliperTarget/totalPistonArea"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeCaliperTarget/thicknessCompatible"/>
+      <genFeatures createChild="false" ecoreFeature="ecore:EAttribute model2.ecore#//BrakeCaliperTarget/incompatibilityReason"/>
     </genClasses>
   </genPackages>
 </genmodel:GenModel>
