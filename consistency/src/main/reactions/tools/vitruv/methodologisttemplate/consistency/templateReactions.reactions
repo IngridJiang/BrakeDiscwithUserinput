@@ -6,209 +6,271 @@ reactions: model2Model2
 in reaction to changes in model
 execute actions in model2
 
-// Insert a BrakeSystem, which is the root element of model, into an instance of model
-// as a reaction, an element of type BrakeRoot should be created, persisted relatively,
-// and a correspondence should be added
 reaction BrakeSystemInsertedAsRoot {
 	after element model::BrakeSystem inserted as root
-	call createAndRegisterBrakeRoot(newValue)
+	call createAndRegisterControlSystem(newValue)
 }
 
-routine createAndRegisterBrakeRoot(model::BrakeSystem system) {
+routine createAndRegisterControlSystem(model::BrakeSystem system) {
 	match {
-		// We only want to create a new corresponding BrakeRoot if we don't have one already
-		require absence of model2::BrakeRoot corresponding to system
+		require absence of model2::ControlSystem corresponding to system
 	}
 	create {
-		val mRoot = new model2::BrakeRoot
+		val controlSystem = new model2::ControlSystem
 	}
 	update {
-		// Save the newly created BrakeRoot element at the specified location
-		persistProjectRelative(system, mRoot, "brake_target.model2")
-		// Register the correspondence so we can find mRoot later
-		addCorrespondenceBetween(system, mRoot)
+		persistProjectRelative(system, controlSystem, "control_system.model2")
+		addCorrespondenceBetween(system, controlSystem)
 	}
 }
 
-// A BrakeDiscSource is transformed to a BrakeDiscTarget in model2.
-// This includes geometric calculations and engineering rules.
 reaction BrakeDiscInsertedIntoSystem {
-	after element model::BrakeDiscSource inserted in model::BrakeSystem[brakeDiscs]
-	call createAndTransformBrakeDisc(affectedEObject, newValue)
+	after element model::BrakeDisc inserted in model::BrakeSystem[brakeDiscs]
+	call createAndConfigureAxleUnit(affectedEObject, newValue)
 }
 
-routine createAndTransformBrakeDisc(model::BrakeSystem system, model::BrakeDiscSource sourceDisc) {
+routine createAndConfigureAxleUnit(model::BrakeSystem system, model::BrakeDisc sourceDisc) {
+	update {
+		val String rawProfile = userInteractor
+			.freeTextDialogBuilder
+			.message("Enter drive aggressiveness (0–100, or -1 to skip):")
+			.startInteraction()
+
+		// Parse continuous input; default 50 (comfort range) on invalid input
+		var Integer aggressiveness = 50
+		if (rawProfile !== null) {
+			try {
+				aggressiveness = Integer.parseInt(rawProfile.trim)
+			} catch (Exception parseEx) {
+				// keep default
+			}
+		}
+
+		var Integer symbolicAggressiveness = aggressiveness
+		try {
+			val qualifiedName = "CreateAndConfigureAxleUnitRoutine:execute:profileChoice_disc_"
+				+ String.valueOf(sourceDisc.diameter)
+
+			val symbolicatorClass = Class.forName(
+				"edu.neu.ccs.prl.galette.concolic.knarr.runtime.GaletteSymbolicator")
+			val getOrMakeMethod = symbolicatorClass.getMethod("getOrMakeSymbolicInt",
+				String, Integer.TYPE, Integer.TYPE, Integer.TYPE)
+			symbolicAggressiveness = getOrMakeMethod.invoke(null, qualifiedName, aggressiveness,
+				Integer.valueOf(-1), Integer.valueOf(100)) as Integer
+			println("[Reaction] Processed profile choice with symbolic execution")
+		} catch (Exception e) {
+			println("[Reaction] Symbolic processing failed: " + e.message)
+			symbolicAggressiveness = aggressiveness
+		}
+
+		// Interval partition: <0 → skip; 0-33 → off_road; 34-66 → comfort; 67-100 → sport
+		if (symbolicAggressiveness >= 0) {
+			if (symbolicAggressiveness < 34) {
+				createOffRoadAxleUnit(system, sourceDisc)
+			} else if (symbolicAggressiveness < 67) {
+				createComfortAxleUnit(system, sourceDisc)
+			} else {
+				createSportAxleUnit(system, sourceDisc)
+			}
+		}
+		// Calibration dialog: silently no-ops if no axle unit was created (match fails)
+		applyCalibration(sourceDisc)
+	}
+}
+
+routine createSportAxleUnit(model::BrakeSystem system, model::BrakeDisc sourceDisc) {
 	match {
-		require absence of model2::BrakeDiscTarget corresponding to sourceDisc
-		val mRoot = retrieve model2::BrakeRoot corresponding to system
+		require absence of model2::AxleControlUnit corresponding to sourceDisc
+		val controlSystem = retrieve model2::ControlSystem corresponding to system
 	}
 	create {
-		val targetDisc = new model2::BrakeDiscTarget
+		val axleUnit = new model2::AxleControlUnit
 	}
 	update {
-		// Copy basic properties from source
-		targetDisc.diameter = sourceDisc.diameter
-		targetDisc.material = sourceDisc.material
-		targetDisc.coolingVanes = sourceDisc.coolingVanes
-		targetDisc.thickness = sourceDisc.thickness
-
-		// Calculate geometric properties
-		val radius = sourceDisc.diameter / 2.0
-		val surfaceArea = Math.PI * radius * radius
-		targetDisc.surfaceArea = surfaceArea
-
-		val volume = surfaceArea * sourceDisc.thickness
-		targetDisc.volume = volume
-
-		// Calculate weight based on material density
-		// Material densities in kg/m³: cast iron = 7200.0, carbon ceramic = 1600.0, steel = 7800.0
-		var density = 7800.0 // Default: Steel
+		axleUnit.controlProfile = "sport"
+		axleUnit.absDecelThreshold = sourceDisc.diameter / 50.0 * 1.20
+		var mu = 0.30
 		if (sourceDisc.material !== null) {
-			val materialLower = sourceDisc.material.toLowerCase()
-			if (materialLower.equals("cast iron")) {
-				density = 7200.0
-			} else if (materialLower.equals("carbon ceramic")) {
-				density = 1600.0
-			}
+			val m = sourceDisc.material.toLowerCase()
+			if (m.equals("carbon ceramic")) mu = 0.45
+			else if (m.equals("cast iron")) mu = 0.35
 		}
-		val volumeInM3 = volume / 1_000_000_000.0  // Convert mm³ to m³
-		val weightInKg = volumeInM3 * density
-		targetDisc.estimatedWeight = weightInKg * 1000.0  // Convert to grams
-
-		// Apply engineering rule: additional stiffness if thickness > 60mm
-		val STIFFNESS_THRESHOLD = 60.0
-		targetDisc.additionalStiffness = sourceDisc.thickness > STIFFNESS_THRESHOLD
-
-		// Add to root and create correspondence
-		mRoot.brakeDiscs.add(targetDisc)
-		addCorrespondenceBetween(sourceDisc, targetDisc)
+		axleUnit.maxBrakingTorque = mu * 15000.0 * (sourceDisc.diameter / 2.0) / 1000.0
+		axleUnit.calibrationOffset = 0.0
+		axleUnit.effectiveBrakeGain = axleUnit.absDecelThreshold + axleUnit.calibrationOffset
+		controlSystem.axleUnits.add(axleUnit)
+		addCorrespondenceBetween(sourceDisc, axleUnit)
 	}
 }
 
-// When diameter changes, recalculate geometric properties
+routine createComfortAxleUnit(model::BrakeSystem system, model::BrakeDisc sourceDisc) {
+	match {
+		require absence of model2::AxleControlUnit corresponding to sourceDisc
+		val controlSystem = retrieve model2::ControlSystem corresponding to system
+	}
+	create {
+		val axleUnit = new model2::AxleControlUnit
+	}
+	update {
+		axleUnit.controlProfile = "comfort"
+		axleUnit.absDecelThreshold = sourceDisc.diameter / 50.0 * 0.85
+		var mu = 0.30
+		if (sourceDisc.material !== null) {
+			val m = sourceDisc.material.toLowerCase()
+			if (m.equals("carbon ceramic")) mu = 0.45
+			else if (m.equals("cast iron")) mu = 0.35
+		}
+		axleUnit.maxBrakingTorque = mu * 15000.0 * (sourceDisc.diameter / 2.0) / 1000.0
+		axleUnit.calibrationOffset = 0.0
+		axleUnit.effectiveBrakeGain = axleUnit.absDecelThreshold + axleUnit.calibrationOffset
+		controlSystem.axleUnits.add(axleUnit)
+		addCorrespondenceBetween(sourceDisc, axleUnit)
+	}
+}
+
+routine createOffRoadAxleUnit(model::BrakeSystem system, model::BrakeDisc sourceDisc) {
+	match {
+		require absence of model2::AxleControlUnit corresponding to sourceDisc
+		val controlSystem = retrieve model2::ControlSystem corresponding to system
+	}
+	create {
+		val axleUnit = new model2::AxleControlUnit
+	}
+	update {
+		axleUnit.controlProfile = "off_road"
+		axleUnit.absDecelThreshold = sourceDisc.diameter / 50.0 * 0.70
+		var mu = 0.30
+		if (sourceDisc.material !== null) {
+			val m = sourceDisc.material.toLowerCase()
+			if (m.equals("carbon ceramic")) mu = 0.45
+			else if (m.equals("cast iron")) mu = 0.35
+		}
+		axleUnit.maxBrakingTorque = mu * 15000.0 * (sourceDisc.diameter / 2.0) / 1000.0
+		axleUnit.calibrationOffset = 0.0
+		axleUnit.effectiveBrakeGain = axleUnit.absDecelThreshold + axleUnit.calibrationOffset
+		controlSystem.axleUnits.add(axleUnit)
+		addCorrespondenceBetween(sourceDisc, axleUnit)
+	}
+}
+
+// Calibration dialog. Match silently fails (no-op) when no axle unit exists (Skip was chosen).
+routine applyCalibration(model::BrakeDisc sourceDisc) {
+	match {
+		val axleUnit = retrieve model2::AxleControlUnit corresponding to sourceDisc
+	}
+	update {
+		val String rawCalib = userInteractor
+			.freeTextDialogBuilder
+			.message("Enter calibration level (0–100):")
+			.startInteraction()
+
+		// Parse continuous input; default 50 (standard range) on invalid input
+		var Integer calibLevel = 50
+		if (rawCalib !== null) {
+			try {
+				calibLevel = Integer.parseInt(rawCalib.trim)
+			} catch (Exception parseEx) {
+				// keep default
+			}
+		}
+
+		var Integer symbolicCalibLevel = calibLevel
+		try {
+			val qualifiedName = "ApplyCalibrationRoutine:execute:calibChoice_disc_"
+				+ String.valueOf(sourceDisc.diameter)
+
+			val symbolicatorClass = Class.forName(
+				"edu.neu.ccs.prl.galette.concolic.knarr.runtime.GaletteSymbolicator")
+			val getOrMakeMethod = symbolicatorClass.getMethod("getOrMakeSymbolicInt",
+				String, Integer.TYPE, Integer.TYPE, Integer.TYPE)
+			symbolicCalibLevel = getOrMakeMethod.invoke(null, qualifiedName, calibLevel,
+				Integer.valueOf(0), Integer.valueOf(100)) as Integer
+			println("[Reaction] Processed calibration choice with symbolic execution")
+		} catch (Exception e) {
+			println("[Reaction] Symbolic processing failed: " + e.message)
+			symbolicCalibLevel = calibLevel
+		}
+
+		// Interval partition: 0-32 → conservative; 33-66 → standard; 67-100 → track
+		if (symbolicCalibLevel < 33) {
+			axleUnit.calibrationOffset = -0.5  // conservative
+		} else if (symbolicCalibLevel < 67) {
+			axleUnit.calibrationOffset = 0.0   // standard
+		} else {
+			axleUnit.calibrationOffset = 0.5   // track
+		}
+		axleUnit.effectiveBrakeGain = axleUnit.absDecelThreshold + axleUnit.calibrationOffset
+	}
+}
+
 reaction BrakeDiscDiameterChanged {
-	after attribute replaced at model::BrakeDiscSource[diameter]
-	call updateGeometricProperties(affectedEObject)
+	after attribute replaced at model::BrakeDisc[diameter]
+	call updateControlParameters(affectedEObject)
 }
 
-// When thickness changes, recalculate geometric properties and stiffness, and re-validate calipers
-reaction BrakeDiscThicknessChanged {
-	after attribute replaced at model::BrakeDiscSource[thickness]
-	call updateGeometricPropertiesAndValidate(affectedEObject)
-}
-
-routine updateGeometricPropertiesAndValidate(model::BrakeDiscSource sourceDisc) {
-	update {
-		// Update geometric properties
-		updateGeometricProperties(sourceDisc)
-
-		// Note: Caliper compatibility validation will reflect the new thickness value
-		// when calipers are accessed or when their clampOpeningWidth changes
-	}
-}
-
-// When material changes, recalculate weight
 reaction BrakeDiscMaterialChanged {
-	after attribute replaced at model::BrakeDiscSource[material]
-	call updateWeight(affectedEObject)
+	after attribute replaced at model::BrakeDisc[material]
+	call updateBrakingTorque(affectedEObject)
 }
 
-// When cooling vanes change, update target
-reaction BrakeDiscCoolingVanesChanged {
-	after attribute replaced at model::BrakeDiscSource[coolingVanes]
-	call updateCoolingVanes(affectedEObject)
-}
-
-routine updateGeometricProperties(model::BrakeDiscSource sourceDisc) {
+routine updateControlParameters(model::BrakeDisc sourceDisc) {
 	match {
-		val targetDisc = retrieve model2::BrakeDiscTarget corresponding to sourceDisc
+		val axleUnit = retrieve model2::AxleControlUnit corresponding to sourceDisc
 	}
 	update {
-		// Update diameter and thickness
-		targetDisc.diameter = sourceDisc.diameter
-		targetDisc.thickness = sourceDisc.thickness
-
-		// Recalculate surface area
-		val radius = sourceDisc.diameter / 2.0
-		val surfaceArea = Math.PI * radius * radius
-		targetDisc.surfaceArea = surfaceArea
-
-		// Recalculate volume
-		val volume = surfaceArea * sourceDisc.thickness
-		targetDisc.volume = volume
-
-		// Recalculate weight
-		var density = 7800.0 // Default: Steel
-		if (sourceDisc.material !== null) {
-			val materialLower = sourceDisc.material.toLowerCase()
-			if (materialLower.equals("cast iron")) {
-				density = 7200.0
-			} else if (materialLower.equals("carbon ceramic")) {
-				density = 1600.0
-			}
+		val base = sourceDisc.diameter / 50.0
+		var multiplier = 1.0
+		if (axleUnit.controlProfile !== null) {
+			val profile = axleUnit.controlProfile
+			if (profile.equals("sport")) multiplier = 1.20
+			else if (profile.equals("comfort")) multiplier = 0.85
+			else if (profile.equals("off_road")) multiplier = 0.70
 		}
-		val volumeInM3 = volume / 1_000_000_000.0
-		val weightInKg = volumeInM3 * density
-		targetDisc.estimatedWeight = weightInKg * 1000.0
+		axleUnit.absDecelThreshold = base * multiplier
 
-		// Recalculate stiffness
-		val STIFFNESS_THRESHOLD = 60.0
-		targetDisc.additionalStiffness = sourceDisc.thickness > STIFFNESS_THRESHOLD
-	}
-}
-
-routine updateWeight(model::BrakeDiscSource sourceDisc) {
-	match {
-		val targetDisc = retrieve model2::BrakeDiscTarget corresponding to sourceDisc
-	}
-	update {
-		// Update material
-		targetDisc.material = sourceDisc.material
-
-		// Recalculate weight with new material density
-		var density = 7800.0 // Default: Steel
+		var mu = 0.30
 		if (sourceDisc.material !== null) {
-			val materialLower = sourceDisc.material.toLowerCase()
-			if (materialLower.equals("cast iron")) {
-				density = 7200.0
-			} else if (materialLower.equals("carbon ceramic")) {
-				density = 1600.0
-			}
+			val m = sourceDisc.material.toLowerCase()
+			if (m.equals("carbon ceramic")) mu = 0.45
+			else if (m.equals("cast iron")) mu = 0.35
 		}
-		val volumeInM3 = targetDisc.volume / 1_000_000_000.0
-		val weightInKg = volumeInM3 * density
-		targetDisc.estimatedWeight = weightInKg * 1000.0
+		axleUnit.maxBrakingTorque = mu * 15000.0 * (sourceDisc.diameter / 2.0) / 1000.0
+		axleUnit.effectiveBrakeGain = axleUnit.absDecelThreshold + axleUnit.calibrationOffset
 	}
 }
 
-routine updateCoolingVanes(model::BrakeDiscSource sourceDisc) {
+routine updateBrakingTorque(model::BrakeDisc sourceDisc) {
 	match {
-		val targetDisc = retrieve model2::BrakeDiscTarget corresponding to sourceDisc
+		val axleUnit = retrieve model2::AxleControlUnit corresponding to sourceDisc
 	}
 	update {
-		targetDisc.coolingVanes = sourceDisc.coolingVanes
+		var mu = 0.30
+		if (sourceDisc.material !== null) {
+			val m = sourceDisc.material.toLowerCase()
+			if (m.equals("carbon ceramic")) mu = 0.45
+			else if (m.equals("cast iron")) mu = 0.35
+		}
+		axleUnit.maxBrakingTorque = mu * 15000.0 * (sourceDisc.diameter / 2.0) / 1000.0
 	}
 }
 
-// When a brake disc is deleted, remove the corresponding target
 reaction BrakeDiscDeleted {
-	after element model::BrakeDiscSource deleted
-	call deleteBrakeDiscTarget(affectedEObject)
+	after element model::BrakeDisc deleted
+	call deleteAxleControlUnit(affectedEObject)
 }
 
-routine deleteBrakeDiscTarget(model::BrakeDiscSource sourceDisc) {
+routine deleteAxleControlUnit(model::BrakeDisc sourceDisc) {
 	match {
-		val targetDisc = retrieve model2::BrakeDiscTarget corresponding to sourceDisc
+		val axleUnit = retrieve model2::AxleControlUnit corresponding to sourceDisc
 	}
 	update {
-		removeObject(targetDisc)
-		removeCorrespondenceBetween(sourceDisc, targetDisc)
+		removeObject(axleUnit)
+		removeCorrespondenceBetween(sourceDisc, axleUnit)
 	}
 }
 
 // ======= BRAKE PISTON REACTIONS =======
 
-// Transform BrakePiston to BrakePistonTarget with area calculation
 reaction BrakePistonInsertedIntoCaliper {
 	after element model::BrakePiston inserted in model::BrakeCaliper[pistons]
 	call createAndTransformBrakePiston(affectedEObject, newValue)
@@ -216,73 +278,38 @@ reaction BrakePistonInsertedIntoCaliper {
 
 routine createAndTransformBrakePiston(model::BrakeCaliper caliper, model::BrakePiston sourcePiston) {
 	match {
-		require absence of model2::BrakePistonTarget corresponding to sourcePiston
-		val caliperTarget = retrieve model2::BrakeCaliperTarget corresponding to caliper
+		require absence of model2::PistonSpec corresponding to sourcePiston
+		val actuator = retrieve model2::HydraulicActuatorSpec corresponding to caliper
 	}
 	create {
-		val pistonTarget = new model2::BrakePistonTarget
+		val pistonSpec = new model2::PistonSpec
 	}
 	update {
-		// Copy properties
-		pistonTarget.diameter = sourcePiston.diameter
-		pistonTarget.strokeLength = sourcePiston.strokeLength
-		pistonTarget.material = sourcePiston.material
-
-		// Calculate piston area: π × (diameter/2)²
 		val radius = sourcePiston.diameter / 2.0
-		pistonTarget.totalArea = Math.PI * radius * radius
-
-		// Add to caliper
-		caliperTarget.pistons.add(pistonTarget)
-		addCorrespondenceBetween(sourcePiston, pistonTarget)
-
-		// Recalculate caliper's total piston area
-		recalculateTotalPistonArea(caliperTarget)
+		pistonSpec.pistonArea = Math.PI * radius * radius
+		actuator.pistons.add(pistonSpec)
+		addCorrespondenceBetween(sourcePiston, pistonSpec)
+		recalculateActuatorForce(actuator, caliper)
 	}
 }
 
-// When piston diameter changes, recalculate area
-reaction BrakePistonDiameterChanged {
-	after attribute replaced at model::BrakePiston[diameter]
-	call updatePistonArea(affectedEObject)
-}
-
-routine updatePistonArea(model::BrakePiston sourcePiston) {
-	match {
-		val pistonTarget = retrieve model2::BrakePistonTarget corresponding to sourcePiston
-	}
-	update {
-		// Update diameter
-		pistonTarget.diameter = sourcePiston.diameter
-
-		// Recalculate area
-		val radius = sourcePiston.diameter / 2.0
-		pistonTarget.totalArea = Math.PI * radius * radius
-
-		// Note: Total piston area for parent caliper will be recalculated when accessed
-		// We cannot easily update it here due to Vitruv DSL limitations with eContainer casting
-	}
-}
-
-// Delete piston target when source is deleted
 reaction BrakePistonDeleted {
 	after element model::BrakePiston deleted
-	call deleteBrakePistonTarget(affectedEObject)
+	call deletePistonSpec(affectedEObject)
 }
 
-routine deleteBrakePistonTarget(model::BrakePiston sourcePiston) {
+routine deletePistonSpec(model::BrakePiston sourcePiston) {
 	match {
-		val pistonTarget = retrieve model2::BrakePistonTarget corresponding to sourcePiston
+		val pistonSpec = retrieve model2::PistonSpec corresponding to sourcePiston
 	}
 	update {
-		removeObject(pistonTarget)
-		removeCorrespondenceBetween(sourcePiston, pistonTarget)
+		removeObject(pistonSpec)
+		removeCorrespondenceBetween(sourcePiston, pistonSpec)
 	}
 }
 
 // ======= BRAKE CALIPER REACTIONS =======
 
-// Transform BrakeCaliper to BrakeCaliperTarget with validation
 reaction BrakeCaliperInsertedIntoSystem {
 	after element model::BrakeCaliper inserted in model::BrakeSystem[calipers]
 	call createAndTransformBrakeCaliper(affectedEObject, newValue)
@@ -290,93 +317,82 @@ reaction BrakeCaliperInsertedIntoSystem {
 
 routine createAndTransformBrakeCaliper(model::BrakeSystem system, model::BrakeCaliper sourceCaliper) {
 	match {
-		require absence of model2::BrakeCaliperTarget corresponding to sourceCaliper
-		val mRoot = retrieve model2::BrakeRoot corresponding to system
+		require absence of model2::HydraulicActuatorSpec corresponding to sourceCaliper
+		val controlSystem = retrieve model2::ControlSystem corresponding to system
 	}
 	create {
-		val caliperTarget = new model2::BrakeCaliperTarget
+		val actuator = new model2::HydraulicActuatorSpec
 	}
 	update {
-		// Copy properties
-		caliperTarget.pistonCount = sourceCaliper.pistonCount
-		caliperTarget.clampOpeningWidth = sourceCaliper.clampOpeningWidth
-		caliperTarget.maxPressure = sourceCaliper.maxPressure
+		val String rawPressure = userInteractor
+			.freeTextDialogBuilder
+			.message("Enter pressure curve aggressiveness (0–100):")
+			.startInteraction()
 
-		// Initialize calculated values
-		caliperTarget.totalPistonArea = 0.0
+		// Parse continuous input; default 50 (mid-range) on invalid input
+		var Integer pressureLevel = 50
+		if (rawPressure !== null) {
+			try {
+				pressureLevel = Integer.parseInt(rawPressure.trim)
+			} catch (Exception parseEx) {
+				// keep default
+			}
+		}
 
-		// Add to root
-		mRoot.calipers.add(caliperTarget)
-		addCorrespondenceBetween(sourceCaliper, caliperTarget)
+		var Integer symbolicPressureLevel = pressureLevel
+		try {
+			val qualifiedName = "CreateAndTransformBrakeCaliperRoutine:execute:pressureChoice_caliper_"
+				+ String.valueOf(sourceCaliper.maxPressure)
 
-		// Validate thickness compatibility with all discs in system
-		validateCaliperAgainstDiscs(caliperTarget, system)
+			val symbolicatorClass = Class.forName(
+				"edu.neu.ccs.prl.galette.concolic.knarr.runtime.GaletteSymbolicator")
+			val getOrMakeMethod = symbolicatorClass.getMethod("getOrMakeSymbolicInt",
+				String, Integer.TYPE, Integer.TYPE, Integer.TYPE)
+			symbolicPressureLevel = getOrMakeMethod.invoke(null, qualifiedName, pressureLevel,
+				Integer.valueOf(0), Integer.valueOf(100)) as Integer
+			println("[Reaction] Processed pressure choice with symbolic execution")
+		} catch (Exception e) {
+			println("[Reaction] Symbolic processing failed: " + e.message)
+			symbolicPressureLevel = pressureLevel
+		}
+
+		// Interval partition: 0-49 → linear; 50-100 → progressive
+		if (symbolicPressureLevel < 50) {
+			actuator.pressureResponse = "linear"
+		} else {
+			actuator.pressureResponse = "progressive"
+		}
+		actuator.totalPistonArea = 0.0
+		actuator.maxHydraulicForce = 0.0
+		controlSystem.actuators.add(actuator)
+		addCorrespondenceBetween(sourceCaliper, actuator)
 	}
 }
 
-// When clamp opening width changes, re-validate all discs
-reaction BrakeCaliperClampOpeningChanged {
-	after attribute replaced at model::BrakeCaliper[clampOpeningWidth]
-	call updateCaliperValidation(affectedEObject)
-}
-
-routine updateCaliperValidation(model::BrakeCaliper sourceCaliper) {
-	match {
-		val caliperTarget = retrieve model2::BrakeCaliperTarget corresponding to sourceCaliper
-	}
-	update {
-		// Update clamp opening width
-		caliperTarget.clampOpeningWidth = sourceCaliper.clampOpeningWidth
-
-		// Note: Validation against discs will be updated when caliper is re-accessed
-		// We cannot easily validate here due to Vitruv DSL limitations with eContainer casting
-	}
-}
-
-// Delete caliper target when source is deleted
 reaction BrakeCaliperDeleted {
 	after element model::BrakeCaliper deleted
-	call deleteBrakeCaliperTarget(affectedEObject)
+	call deleteHydraulicActuator(affectedEObject)
 }
 
-routine deleteBrakeCaliperTarget(model::BrakeCaliper sourceCaliper) {
+routine deleteHydraulicActuator(model::BrakeCaliper sourceCaliper) {
 	match {
-		val caliperTarget = retrieve model2::BrakeCaliperTarget corresponding to sourceCaliper
+		val actuator = retrieve model2::HydraulicActuatorSpec corresponding to sourceCaliper
 	}
 	update {
-		removeObject(caliperTarget)
-		removeCorrespondenceBetween(sourceCaliper, caliperTarget)
+		removeObject(actuator)
+		removeCorrespondenceBetween(sourceCaliper, actuator)
 	}
 }
 
 // ======= HELPER ROUTINES =======
 
-// Recalculate total piston area for a caliper (inline helper)
-routine recalculateTotalPistonArea(model2::BrakeCaliperTarget caliperTarget) {
+routine recalculateActuatorForce(model2::HydraulicActuatorSpec actuator, model::BrakeCaliper caliper) {
 	update {
 		var totalArea = 0.0
-		for (piston : caliperTarget.pistons) {
-			totalArea = totalArea + piston.totalArea
+		for (piston : actuator.pistons) {
+			totalArea = totalArea + piston.pistonArea
 		}
-		caliperTarget.totalPistonArea = totalArea
-	}
-}
-
-// Validate caliper thickness compatibility with all discs in the system (inline helper)
-routine validateCaliperAgainstDiscs(model2::BrakeCaliperTarget caliperTarget, model::BrakeSystem system) {
-	update {
-		// Check all brake discs in the system
-		var compatible = true
-		var reason = ""
-
-		for (disc : system.brakeDiscs) {
-			if (disc.thickness >= caliperTarget.clampOpeningWidth) {
-				compatible = false
-				reason = "Disc thickness (" + disc.thickness + " mm) exceeds clamp opening (" + caliperTarget.clampOpeningWidth + " mm)"
-			}
-		}
-
-		caliperTarget.thicknessCompatible = compatible
-		caliperTarget.incompatibilityReason = if (compatible) null else reason
+		actuator.totalPistonArea = totalArea
+		actuator.maxHydraulicForce = totalArea * caliper.maxPressure * 100.0
 	}
 }
